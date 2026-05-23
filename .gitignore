@@ -1,3 +1,9 @@
 .idea/
 
 Pipfile
+.venv/
+__pycache__/
+cookies.pkl
+config.json
+run.log
+login.log

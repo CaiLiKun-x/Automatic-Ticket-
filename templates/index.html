@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Automatic Ticket Console</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div>
+          <h1>Automatic Ticket Console</h1>
+          <p>本地配置、体检和脚本运行控制台</p>
+        </div>
+        <div class="topbar-actions">
+          <button id="refreshStateButton" class="button button-secondary" type="button">刷新状态</button>
+          <div id="runBadge" class="status-badge idle">空闲</div>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="editor">
+          <div class="section-head">
+            <h2>配置</h2>
+            <p>所有内容会写入项目根目录的 <code>config.json</code></p>
+          </div>
+
+          <form id="configForm" class="form-grid">
+            <label>
+              <span>登录方式</span>
+              <div class="segmented">
+                <input type="radio" name="mode" id="modeAccount" value="account">
+                <label for="modeAccount">账号登录</label>
+                <input type="radio" name="mode" id="modeQr" value="qr" checked>
+                <label for="modeQr">扫码登录</label>
+              </div>
+            </label>
+
+            <label id="accountField">
+              <span>账号</span>
+              <input type="text" name="login_id" placeholder="damai account">
+            </label>
+
+            <label id="passwordField">
+              <span>密码</span>
+              <input type="password" name="login_password" placeholder="password">
+            </label>
+
+            <label class="full-span">
+              <span>演出链接或商品 ID</span>
+              <div class="inline-field">
+                <input type="text" name="item_query" placeholder="粘贴大麦演出详情页链接，或直接输入商品 ID">
+                <button id="resolveTicketButton" class="button button-secondary" type="button">查询票档</button>
+              </div>
+            </label>
+
+            <label>
+              <span>商品 ID</span>
+              <input type="number" name="item_id" placeholder="自动回填" readonly>
+            </label>
+
+            <label>
+              <span>目标票价</span>
+              <select name="ticket_price" id="ticketPriceSelect">
+                <option value="">请先查询票档</option>
+              </select>
+            </label>
+
+            <label>
+              <span>购票数量</span>
+              <input type="number" name="buy_nums" min="1" step="1" placeholder="自动按观演人回填" readonly>
+            </label>
+
+            <label>
+              <span>已选观演人</span>
+              <input type="text" name="viewer_summary" placeholder="请先加载并勾选观演人" readonly>
+            </label>
+
+            <label class="full-span">
+              <span>观演人</span>
+              <textarea name="viewer" rows="4" placeholder="会根据勾选结果自动回填，也支持手动兜底输入" readonly></textarea>
+            </label>
+
+            <label class="full-span">
+              <span>演出摘要</span>
+              <div id="ticketSummary" class="selection-box empty-state compact-empty">还没有加载演出信息</div>
+            </label>
+
+            <label class="full-span">
+              <span>ChromeDriver 路径</span>
+              <input type="text" name="driver_path" placeholder="/absolute/path/to/chromedriver">
+            </label>
+          </form>
+
+          <div class="toolbar">
+            <button id="saveButton" class="button button-primary" type="button">保存配置</button>
+            <button id="doctorButton" class="button button-secondary" type="button">运行体检</button>
+            <button id="startButton" class="button button-accent" type="button">启动脚本</button>
+            <button id="stopButton" class="button button-danger" type="button">停止脚本</button>
+          </div>
+
+          <div id="flash" class="flash" hidden></div>
+        </section>
+
+        <section class="sidepanel">
+          <div class="panel-block">
+            <div class="section-head">
+              <h2>扫码登录</h2>
+              <p>先单独完成扫码登录并保存 cookies，再启动抢票脚本</p>
+            </div>
+            <div class="login-status-row">
+              <div id="loginBadge" class="status-badge idle">未登录</div>
+              <div id="loginHint" class="inline-hint">还没有检测到有效登录态</div>
+            </div>
+            <div class="toolbar compact-toolbar">
+              <button id="startQrButton" class="button button-accent" type="button">开始扫码</button>
+              <button id="refreshLoginButton" class="button button-secondary" type="button">刷新登录状态</button>
+              <button id="stopQrButton" class="button button-danger" type="button">停止扫码流程</button>
+              <button id="clearCookiesButton" class="button button-secondary" type="button">清除 cookies</button>
+            </div>
+            <pre id="loginOutput" class="log-output small-log">等待扫码登录…</pre>
+          </div>
+
+          <div class="panel-block">
+            <div class="section-head">
+              <h2>常用购票人</h2>
+              <p>使用当前扫码登录保存的 cookies 读取大麦常用购票人</p>
+            </div>
+            <div class="toolbar compact-toolbar">
+              <button id="loadCustomersButton" class="button button-secondary" type="button">加载常用购票人</button>
+            </div>
+            <div id="customerList" class="selection-box empty-state compact-empty">还没有加载常用购票人</div>
+          </div>
+
+          <div class="panel-block">
+            <div class="section-head">
+              <h2>环境摘要</h2>
+              <p>自动读取本机可用浏览器、Node 和默认驱动</p>
+            </div>
+            <dl id="systemInfo" class="info-list"></dl>
+          </div>
+
+          <div class="panel-block">
+            <div class="section-head">
+              <h2>体检结果</h2>
+              <p>先体检，再启动脚本，会省很多排障时间</p>
+            </div>
+            <div id="doctorResults" class="report-list empty-state">还没有运行体检</div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+  </body>
+</html>
